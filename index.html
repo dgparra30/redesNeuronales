@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Predicción de Precio de Vivienda (Boston) | TFJS</title>
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.2.0/dist/tf.js"></script>
+    <style>
+        body { 
+            font-family: Arial, sans-serif; 
+            max-width: 600px; 
+            margin: 40px auto; 
+            padding: 20px; 
+            border: 1px solid #ccc; 
+            border-radius: 8px; 
+            background-color: #f9f9f9;
+        }
+        h1 { color: #333; }
+        p { color: #555; }
+        label { display: block; margin-top: 10px; font-weight: bold; color: #333; }
+        input[type="number"] { 
+            width: 98%; 
+            padding: 8px; 
+            margin-top: 5px; 
+            box-sizing: border-box; 
+            border: 1px solid #ddd;
+            border-radius: 4px;
+        }
+        button { 
+            margin-top: 20px; 
+            padding: 10px 15px; 
+            background-color: #007bff; 
+            color: white; 
+            border: none; 
+            border-radius: 4px; 
+            cursor: pointer; 
+            transition: background-color 0.3s;
+        }
+        button:disabled {
+            background-color: #ccc;
+            cursor: not-allowed;
+        }
+        button:hover:enabled { background-color: #0056b3; }
+        #resultado { 
+            margin-top: 20px; 
+            padding: 15px; 
+            border: 2px solid #28a745; 
+            border-radius: 4px; 
+            font-size: 1.2em; 
+            font-weight: bold; 
+            background-color: #e6ffed;
+            color: #155724;
+        }
+        .grid-container {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 10px;
+        }
+    </style>
+</head>
+<body>
+    <h1>Predictor de Precio de Vivienda (Boston)</h1>
+    <p>Ingresa los 13 valores crudos de características de la vivienda para predecir el precio.</p>
+    <p>*(El modelo aplica internamente la normalización aprendida, cumpliendo con la lógica de TensorFlow Transform.)*</p>
+    
+    <div class="grid-container" id="inputs">
+        </div>
+    
+    <button id="predictBtn" disabled>Cargando Modelo...</button>
+    
+    <div id="resultado">Esperando predicción...</div>
+
+    <script>
+        // La URL debe ser relativa a la carpeta donde se guardó el modelo
+        const MODEL_URL = './tfjs_web_model/model.json';
+        let model;
+
+        // Nombres de las 13 características (Para ayuda visual)
+        const featureNames = [
+            'CRIM (Tasa de crimen)', 'ZN (Prop. terreno en zona residencial)', 
+            'INDUS (Prop. acres no minoristas)', 'CHAS (Río Charles: 1=sí)', 
+            'NOX (Conc. óxido nítrico)', 'RM (Media de cuartos)', 'AGE (Prop. casas construidas antes de 1940)', 
+            'DIS (Distancia a centros de empleo)', 'RAD (Índice accesibilidad a carreteras)', 
+            'TAX (Tasa impuesto a propiedad)', 'PTRATIO (Ratio maestro/alumno)', 
+            'B (Proporción de población negra)', 'LSTAT (% estatus más bajo de la población)'
+        ];
+
+        // Función auxiliar para obtener elementos
+        const $ = id => document.getElementById(id);
+
+        // 1. Generar los 13 campos de entrada en el DOM
+        const inputsDiv = $('inputs');
+        for (let i = 0; i < 13; i++) {
+            const container = document.createElement('div');
+            
+            const label = document.createElement('label');
+            label.textContent = featureNames[i] + ':';
+            
+            const input = document.createElement('input');
+            input.type = 'number';
+            input.step = 'any';
+            input.id = `input_${i}`;
+            input.value = 0; // Valor inicial por defecto
+            
+            container.appendChild(label);
+            container.appendChild(input);
+            inputsDiv.appendChild(container);
+        }
+
+        // 2. Cargar el Modelo de TensorFlow.js
+        async function loadModel() {
+            try {
+                // El modelo cargado incluye la capa de normalización
+                model = await tf.loadGraphModel(MODEL_URL);
+                $('predictBtn').disabled = false;
+                $('predictBtn').textContent = 'Predecir Precio';
+                $('resultado').textContent = 'Modelo cargado. ¡Listo para predecir!';
+            } catch (error) {
+                console.error('Error al cargar el modelo. Verifica que la carpeta tfjs_web_model exista:', error);
+                $('resultado').textContent = 'Error al cargar el modelo. Revisa la consola y la ruta del modelo.';
+            }
+        }
+
+        // 3. Función de Predicción
+        async function predict() {
+            if (!model) return;
+
+            // Obtener los 13 valores de entrada
+            const inputs = [];
+            for (let i = 0; i < 13; i++) {
+                const value = parseFloat($(`input_${i}`).value);
+                inputs.push(value);
+            }
+            
+            // Crea un Tensor 2D: [1, 13] (1 muestra con 13 características)
+            const inputTensor = tf.tensor2d([inputs]); 
+            
+            // Realizar la predicción
+            // El modelo primero normaliza y luego predice.
+            const prediction = model.predict(inputTensor);
+
+            // Obtener el valor del Tensor de salida
+            const predictedPrice = prediction.dataSync()[0]; 
+
+            $('resultado').innerHTML = `
+                Predicción: **$${predictedPrice.toFixed(2)} mil**
+            `;
+
+            // Limpiar tensores para liberar memoria
+            inputTensor.dispose();
+            prediction.dispose();
+        }
+
+        // Eventos
+        $('predictBtn').addEventListener('click', predict);
+
+        // Iniciar la carga del modelo al cargar la página
+        loadModel();
+    </script>
+</body>
+</html>
